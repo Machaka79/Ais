@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="th" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIS FBSS OM — Live Cloud Dashboard (บจ.ซีเอ็มเอ็ม คอมมิวนิเคชั่น)</title>
+
+  <!-- Google Fonts: Prompt & Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'Sarabun', 'sans-serif'],
+            body: ['Sarabun', 'Prompt', 'sans-serif'],
+          },
+          colors: {
+            ais: {
+              50: '#f7fee7',
+              100: '#ecfccb',
+              500: '#84cc16',
+              600: '#65a30d',
+              700: '#4d7c0f',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Chart.js & DataLabels Plugin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+    body { transition: background-color 0.2s ease, color 0.2s ease; }
+    .kpi-card { transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+    .kpi-card:hover { transform: translateY(-2px); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .animate-spin-fast { animation: spin 0.7s linear infinite; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100 min-h-screen font-sans antialiased">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 shadow-sm">
+    <div class="max-w-[1480px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-ais-500 to-emerald-600 flex items-center justify-center text-white shadow-md shrink-0">
+          <i data-lucide="cloud" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+              AIS FBSS OM — Live Cloud Dashboard
+            </h1>
+            <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+              บจ.ซีเอ็มเอ็ม คอมมิวนิเคชั่น
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <!-- Cloud Status Badge -->
+            <span id="cloudStatusBadge" class="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+              <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              <span id="cloudStatusText">กำลังเชื่อมต่อ Google Sheets...</span>
+            </span>
+            <span>•</span>
+            <span id="lastSyncedText">อัปเดตล่าสุด: -</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Action Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Refresh Now -->
+        <button id="refreshBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ais-600 hover:bg-ais-700 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer">
+          <i id="refreshIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span>รีเฟรชข้อมูลสด</span>
+        </button>
+
+        <!-- Auto-Refresh Selector -->
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700/80 border border-slate-200 dark:border-slate-600 text-xs">
+          <i data-lucide="timer" class="w-3.5 h-3.5 text-slate-500 dark:text-slate-300"></i>
+          <select id="autoRefreshSelect" class="bg-transparent text-slate-700 dark:text-slate-200 font-medium focus:outline-none cursor-pointer">
+            <option value="0" class="dark:bg-slate-800">Auto: ปิด</option>
+            <option value="30" class="dark:bg-slate-800">Auto: 30 วินาที</option>
+            <option value="60" class="dark:bg-slate-800">Auto: 60 วินาที</option>
+          </select>
+        </div>
+
+        <!-- Send Test Data Button -->
+        <button id="sendTestBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer" title="ส่งข้อมูลตัวอย่าง 2 ใบงานขึ้น Google Sheets เพื่อทดสอบระบบ">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">ส่งข้อมูลทดสอบขึ้นชีต</span>
+          <span class="sm:hidden">ส่งทดสอบ</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="themeToggleBtn" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-amber-300 transition cursor-pointer" title="สลับโหมดสว่าง/มืด">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-[1480px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- 1. 9 Clickable KPI Cards -->
+    <section id="kpiGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <!-- Populated dynamically -->
+    </section>
+
+    <!-- 2. 3 Interactive Percentage Charts -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <!-- Chart 1: Doughnut -->
+      <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col">
+        <div class="mb-2">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">สัดส่วนสถานะงาน OM ทั้งหมด (%)</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">แยก New / Scheduled / Processing / เสร็จจริง / เลื่อน / ยกเลิก / Failed</p>
+        </div>
+        <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+          <canvas id="overallStatusChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Problem % Bar -->
+      <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col">
+        <div class="mb-2">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">เปอร์เซ็นต์งานมีปัญหา (%)</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">เลื่อนไม่มีนัด / เลื่อนเช้า→บ่าย / ยกเลิก / งานซ้ำ / ยังไม่จ่ายช่าง</p>
+        </div>
+        <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+          <canvas id="problemChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: Field Engineer Horizontal Bar -->
+      <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col">
+        <div class="mb-2">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">ปริมาณงานแยกตามช่าง (Field Engineer)</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">แสดงจำนวนและเปอร์เซ็นต์ภาระงานรายบุคคล</p>
+        </div>
+        <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+          <canvas id="engineerChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Table & Cloud Tagging Section -->
+    <section class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+      <!-- Filter Bar -->
+      <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-700 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">รายการงาน OM จาก Google Sheets (Real-Time)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              แสดงผล <strong id="visibleCount" class="text-ais-600 dark:text-ais-400">0</strong> จากทั้งหมด <strong id="totalCount">0</strong> รายการ • กดป้ายเพื่อบันทึกลงชีตได้ทันที
+            </p>
+          </div>
+          <div id="activeFilterChip" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ais-50 dark:bg-ais-700/30 border border-ais-500/40 text-ais-700 dark:text-ais-100 text-xs font-semibold">
+            <span id="activeFilterText"></span>
+            <button onclick="resetFilters()" class="ml-1 hover:text-rose-600 cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+          <!-- Search -->
+          <div class="lg:col-span-6 relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="searchInput" type="text" placeholder="ค้นหา Access No., ลูกค้า, เบอร์โทร, ที่อยู่, ช่าง, แพ็กเกจ..." class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-ais-500" />
+          </div>
+
+          <!-- Engineer Filter -->
+          <div class="lg:col-span-4">
+            <select id="engineerFilter" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-ais-500">
+              <option value="">ช่างทุกคน (Field Engineer)</option>
+            </select>
+          </div>
+
+          <!-- Reset Filter Button -->
+          <div class="lg:col-span-2">
+            <button id="resetFilterBtn" class="w-full px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold transition cursor-pointer">
+              ล้างตัวกรอง
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Data Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+              <th class="py-3 px-3.5 font-semibold whitespace-nowrap">Access No.</th>
+              <th class="py-3 px-3.5 font-semibold whitespace-nowrap">ลูกค้า / เบอร์โทร</th>
+              <th class="py-3 px-3.5 font-semibold">ที่อยู่ / แพ็กเกจ</th>
+              <th class="py-3 px-3.5 font-semibold whitespace-nowrap">ช่าง (Field Engineer)</th>
+              <th class="py-3 px-3.5 font-semibold whitespace-nowrap">เวลานัด (เดิม → ล่าสุด)</th>
+              <th class="py-3 px-3.5 font-semibold whitespace-nowrap">สถานะ OM & ป้ายเตือน</th>
+              <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap">จัดการ (Cloud Tag)</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100 dark:divide-slate-700/70 text-xs sm:text-sm font-body">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Loading State -->
+      <div id="loadingState" class="py-14 text-center">
+        <div class="w-10 h-10 border-4 border-ais-200 border-t-ais-600 rounded-full animate-spin-fast mx-auto mb-3"></div>
+        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">กำลังดึงข้อมูลสดจาก Google Sheets...</p>
+      </div>
+
+      <!-- Empty Cloud Sheet State (0 jobs in DB) -->
+      <div id="emptyCloudState" class="hidden py-14 px-4 text-center max-w-lg mx-auto space-y-4">
+        <div class="w-16 h-16 rounded-2xl bg-ais-50 dark:bg-ais-700/20 text-ais-600 dark:text-ais-400 flex items-center justify-center mx-auto">
+          <i data-lucide="database-zap" class="w-8 h-8"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">ยังไม่มีข้อมูลงานใน Google Sheets</h3>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            เชื่อมต่อ Google Apps Script สำเร็จแล้ว! คุณสามารถกดปุ่มด้านล่างเพื่อส่งข้อมูลตัวอย่าง 2 ใบงานขึ้นชีตทดสอบ หรือรันสคริปต์ Tampermonkey บนหน้า AIS FBSS OM เพื่อส่งข้อมูลจริงเข้ามาได้เลย
+          </p>
+        </div>
+        <button onclick="sendTestData()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ais-600 hover:bg-ais-700 text-white text-sm font-semibold shadow-md transition cursor-pointer">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          ส่งข้อมูลทดสอบขึ้น Google Sheets ทันที
+        </button>
+      </div>
+
+      <!-- Empty Filter State -->
+      <div id="emptyFilterState" class="hidden py-12 text-center">
+        <i data-lucide="search-x" class="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-2"></i>
+        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">ไม่พบใบงานที่ตรงกับเงื่อนไขการกรอง</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- History Modal -->
+  <div id="historyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="modalAccessNo" class="text-lg font-bold text-slate-900 dark:text-white">880...</h3>
+            <span id="modalBadges" class="flex flex-wrap items-center gap-1.5"></span>
+          </div>
+          <p id="modalCustomerLine" class="text-xs text-slate-500 dark:text-slate-400 mt-1"></p>
+        </div>
+        <button onclick="closeHistoryModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-5">
+        <div id="modalInfoGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm"></div>
+
+        <div>
+          <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 mb-3">
+            <i data-lucide="history" class="w-4 h-4 text-ais-600"></i>
+            ไทม์ไลน์ประวัติย้อนหลัง (OM_Logs)
+          </h4>
+          <div id="modalTimeline" class="relative pl-6 border-l-2 border-slate-200 dark:border-slate-700 space-y-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Script -->
+  <script>
+    Chart.register(ChartDataLabels);
+
+    // Hardcoded Google Apps Script Web App URL
+    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyDjfQzuppkUBWNW61p83bMYlxqg3URemu9hA5BCoTc-PXIxJEe2wQlaVM8C_7Uf4MO/exec';
+
+    let allJobs = [];
+    let activeKpi = ''; // '' | 'New' | 'Scheduled' | 'Processing' | 'CompletedReal' | 'Postponed' | 'Cancelled' | 'FailedM2A' | 'Repeat'
+    let autoRefreshTimer = null;
+    let isFetching = false;
+
+    let overallChartInst = null;
+    let problemChartInst = null;
+    let engineerChartInst = null;
+
+    // Toast Helper
+    function showToast(msg, type = 'info', duration = 3500) {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-800 dark:bg-slate-700 text-white border-slate-600'
+      };
+      const div = document.createElement('div');
+      div.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-xl border text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      div.innerHTML = msg;
+      container.appendChild(div);
+      requestAnimationFrame(() => div.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        div.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => div.remove(), 300);
+      }, duration);
+    }
+
+    // Cloud Status Indicator
+    function setCloudStatus(state, text) {
+      const badge = document.getElementById('cloudStatusBadge');
+      const dot = document.getElementById('cloudStatusDot');
+      const label = document.getElementById('cloudStatusText');
+
+      if (state === 'syncing') {
+        badge.className = 'inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-ping';
+        label.textContent = text || 'กำลังซิงค์ข้อมูล...';
+      } else if (state === 'connected') {
+        badge.className = 'inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        label.textContent = text || 'เชื่อมต่อ Cloud แล้ว';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        label.textContent = text || 'เชื่อมต่อไม่สำเร็จ';
+      }
+    }
+
+    // Classification Helpers
+    const isCompletedReal = j => j.currentStatus === 'Completed' && !j.subStatus;
+    const isPostponed = j => (j.subStatus || '').includes('เลื่อน') || Number(j.shiftCount || 0) > 0;
+    const isCancelled = j => j.subStatus === 'ยกเลิก';
+    const isFailedM2A = j => j.currentStatus === 'Failed' || Boolean(j.morningToAfternoon);
+    const isRepeat = j => Number(j.repeatCount || 0) > 0;
+    const isUnassigned = j => !j.engineer || j.engineer.toLowerCase() === 'system';
+
+    // Fetch Live Data from Google Sheets (GET)
+    async function fetchCloudJobs(silent = false) {
+      if (isFetching) return;
+      isFetching = true;
+      setCloudStatus('syncing', 'กำลังดึงข้อมูลสด...');
+      document.getElementById('refreshIcon').classList.add('animate-spin-fast');
+
+      try {
+        const res = await fetch(DEFAULT_API_URL, { method: 'GET' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (data.status !== 'ok') {
+          throw new Error(data.message || 'รูปแบบข้อมูลจาก Apps Script ไม่ถูกต้อง');
+        }
+
+        allJobs = Array.isArray(data.jobs) ? data.jobs : [];
+        document.getElementById('loadingState').classList.add('hidden');
+        setCloudStatus('connected', `เชื่อมต่อแล้ว (${allJobs.length} วงจร)`);
+        document.getElementById('lastSyncedText').textContent = `อัปเดตล่าสุด: ${new Date().toLocaleTimeString('th-TH')}`;
+
+        populateEngineerDropdown();
+        renderAll();
+
+        if (!silent) {
+          showToast(`ดึงข้อมูลสดจาก Google Sheets สำเร็จ (${allJobs.length} รายการ)`, 'success', 2500);
+        }
+      } catch (err) {
+        console.error('Fetch error:', err);
+        document.getElementById('loadingState').classList.add('hidden');
+        setCloudStatus('error', 'เชื่อมต่อไม่สำเร็จ');
+        showToast(`ไม่สามารถดึงข้อมูลจาก Google Sheets ได้: ${err.message}`, 'error', 5000);
+        renderAll();
+      } finally {
+        isFetching = false;
+        document.getElementById('refreshIcon').classList.remove('animate-spin-fast');
+      }
+    }
+
+    // Send 2 Test Sample OM Jobs to Google Sheets (POST)
+    async function sendTestData() {
+      const btn = document.getElementById('sendTestBtn');
+      const originalHTML = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin-fast"></span><span>กำลังส่งข้อมูล...</span>`;
+      setCloudStatus('syncing', 'กำลังบันทึกข้อมูลทดสอบขึ้นชีต...');
+
+      const sampleJobs = [
+        {
+          accessNo: '8807255499',
+          customer: 'พิมพ์ชนก แควันไธสง',
+          contact: '0858568263',
+          address: '32 หมู่1 เกาะช้างใต้ เกาะช้าง ตราด 23170',
+          engineer: 'อนุชา จันทร์พรหม(Anucha Janprom)',
+          pkg: 'BROADBAND24 Package 500/500 Mbps 500 THB 24 mo',
+          firstPlan: '2026-12-03 12:00:00',
+          lastPlan: '2026-12-03 12:00:00',
+          currentStatus: 'Completed',
+          subStatus: 'เลื่อนไม่มีนัดหมาย',
+          shiftCount: 1,
+          morningToAfternoon: false,
+          repeatCount: 1,
+          extraInfo: 'ลูกค้าไม่สะดวกรับสาย / เลื่อนไม่มีนัดหมาย'
+        },
+        {
+          accessNo: '8807264095',
+          customer: 'นพพร ชิงชัย',
+          contact: '0941614183',
+          address: '11 หมู่8 ประณีต เขาสมิง ตราด 23150',
+          engineer: 'สมชาย รักษ์ถิ่น',
+          pkg: 'Super MESH Plus II Package 500/500 Mbps 599 THB',
+          firstPlan: '2026-12-03 09:00:00',
+          lastPlan: '2026-12-03 14:00:00',
+          currentStatus: 'Failed',
+          subStatus: '',
+          shiftCount: 1,
+          morningToAfternoon: true,
+          repeatCount: 0,
+          extraInfo: 'เลื่อนเวลาจากรอบเช้า (09:00) ไปรอบบ่าย (14:00)'
+        }
+      ];
+
+      try {
+        const res = await fetch(DEFAULT_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ jobs: sampleJobs })
+        });
+        const result = await res.json();
+        if (result.status !== 'ok') throw new Error(result.message || 'POST failed');
+
+        showToast('ส่งข้อมูลทดสอบ 2 ใบงานขึ้น Google Sheets สำเร็จ! กำลังโหลดข้อมูลล่าสุด...', 'success');
+        await fetchCloudJobs(true);
+      } catch (err) {
+        console.error('Send test data error:', err);
+        setCloudStatus('error', 'ส่งข้อมูลไม่สำเร็จ');
+        showToast(`ส่งข้อมูลทดสอบไม่สำเร็จ: ${err.message}`, 'error', 5000);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHTML;
+        lucide.createIcons();
+      }
+    }
+
+    // Quick Cloud Tagging (POST single job subStatus update)
+    async function updateCloudSubStatus(accessNo, subStatus, btnEl) {
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = `<span class="inline-block w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin-fast"></span>`;
+      }
+      setCloudStatus('syncing', `กำลังอัปเดต ${accessNo}...`);
+
+      try {
+        const res = await fetch(DEFAULT_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ accessNo, subStatus })
+        });
+        const result = await res.json();
+        if (result.status !== 'ok') throw new Error(result.message || 'อัปเดตไม่สำเร็จ');
+
+        showToast(`บันทึกป้าย <strong>${subStatus || 'ปกติ (ล้างป้าย)'}</strong> สำหรับ <strong>${accessNo}</strong> ลง Google Sheets แล้ว`, 'success');
+        await fetchCloudJobs(true);
+      } catch (err) {
+        console.error('Update tag error:', err);
+        setCloudStatus('error', 'อัปเดตไม่สำเร็จ');
+        showToast(`บันทึกไม่สำเร็จ: ${err.message}`, 'error', 4500);
+        renderTable();
+      }
+    }
+
+    // Populate Engineer Dropdown
+    function populateEngineerDropdown() {
+      const sel = document.getElementById('engineerFilter');
+      const cur = sel.value;
+      const engs = [...new Set(allJobs.map(j => j.engineer || 'system'))].sort();
+      sel.innerHTML = '<option value="">ช่างทุกคน (Field Engineer)</option>';
+      engs.forEach(e => {
+        const opt = document.createElement('option');
+        opt.value = e;
+        opt.textContent = e.toLowerCase() === 'system' ? 'system (ยังไม่จ่ายช่าง)' : e;
+        sel.appendChild(opt);
+      });
+      sel.value = engs.includes(cur) ? cur : '';
+    }
+
+    // Render 9 KPI Cards
+    function renderKPIs() {
+      const total = allJobs.length;
+      const pct = n => total ? `${((n / total) * 100).toFixed(1)}%` : '0%';
+
+      const counts = {
+        New: allJobs.filter(j => j.currentStatus === 'New').length,
+        Scheduled: allJobs.filter(j => j.currentStatus === 'Scheduled').length,
+        Processing: allJobs.filter(j => j.currentStatus === 'Processing').length,
+        CompletedReal: allJobs.filter(isCompletedReal).length,
+        Postponed: allJobs.filter(isPostponed).length,
+        Cancelled: allJobs.filter(isCancelled).length,
+        FailedM2A: allJobs.filter(isFailedM2A).length,
+        Repeat: allJobs.filter(isRepeat).length
+      };
+
+      const cards = [
+        { key: '', label: 'งานทั้งหมด (Total)', count: total, sub: '100%', border: 'border-slate-200 dark:border-slate-700', text: 'text-slate-900 dark:text-white', pill: 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300', icon: 'layers' },
+        { key: 'New', label: 'New (งานในอนาคต)', count: counts.New, sub: pct(counts.New), border: 'border-blue-200 dark:border-blue-900/60', text: 'text-blue-600 dark:text-blue-400', pill: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300', icon: 'calendar-plus' },
+        { key: 'Scheduled', label: 'Scheduled (งานวันนี้)', count: counts.Scheduled, sub: pct(counts.Scheduled), border: 'border-cyan-200 dark:border-cyan-900/60', text: 'text-cyan-600 dark:text-cyan-400', pill: 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300', icon: 'calendar-check' },
+        { key: 'Processing', label: 'Processing (ทีมทำอยู่)', count: counts.Processing, sub: pct(counts.Processing), border: 'border-amber-200 dark:border-amber-900/60', text: 'text-amber-600 dark:text-amber-400', pill: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300', icon: 'wrench' },
+        { key: 'CompletedReal', label: 'Completed (เสร็จสิ้นจริง)', count: counts.CompletedReal, sub: pct(counts.CompletedReal), border: 'border-emerald-200 dark:border-emerald-900/60', text: 'text-emerald-600 dark:text-emerald-400', pill: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300', icon: 'check-circle-2' },
+        { key: 'Postponed', label: 'เลื่อนไม่มีนัดหมาย', count: counts.Postponed, sub: pct(counts.Postponed), border: 'border-orange-300 dark:border-orange-700 bg-orange-50/40 dark:bg-orange-950/20', text: 'text-orange-600 dark:text-orange-400', pill: 'bg-orange-100 dark:bg-orange-900/60 text-orange-700 dark:text-orange-300', icon: 'calendar-x' },
+        { key: 'Cancelled', label: 'ยกเลิก (Cancelled)', count: counts.Cancelled, sub: pct(counts.Cancelled), border: 'border-slate-300 dark:border-slate-600', text: 'text-slate-600 dark:text-slate-300', pill: 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300', icon: 'x-circle' },
+        { key: 'FailedM2A', label: 'Failed / เลื่อนเช้า→บ่าย', count: counts.FailedM2A, sub: pct(counts.FailedM2A), border: 'border-rose-300 dark:border-rose-700 bg-rose-50/40 dark:bg-rose-950/20', text: 'text-rose-600 dark:text-rose-400', pill: 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300', icon: 'alert-octagon' },
+        { key: 'Repeat', label: 'งานเกิดซ้ำ (Repeat)', count: counts.Repeat, sub: pct(counts.Repeat), border: 'border-purple-200 dark:border-purple-800', text: 'text-purple-600 dark:text-purple-400', pill: 'bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300', icon: 'repeat' }
+      ];
+
+      document.getElementById('kpiGrid').innerHTML = cards.map(c => {
+        const isActive = activeKpi === c.key && c.key !== '';
+        const ring = isActive ? 'ring-2 ring-ais-600 ring-offset-1 dark:ring-offset-slate-900' : '';
+        return `
+          <div onclick="toggleKpiFilter('${c.key}')" class="kpi-card cursor-pointer bg-white dark:bg-slate-800 rounded-2xl p-3.5 border ${c.border} ${ring} shadow-sm flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-[11px] sm:text-xs font-semibold text-slate-600 dark:text-slate-300 leading-snug">${c.label}</span>
+              <i data-lucide="${c.icon}" class="w-4 h-4 shrink-0 ${c.text}"></i>
+            </div>
+            <div class="flex items-baseline justify-between mt-2.5">
+              <span class="text-2xl font-bold ${c.text}">${c.count}</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${c.pill}">${c.sub}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // Render 3 Charts
+    function renderCharts() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const txtColor = isDark ? '#cbd5e1' : '#334155';
+      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.2)';
+      const total = allJobs.length || 1;
+
+      // 1. Overall Status Doughnut
+      const stData = [
+        allJobs.filter(j => j.currentStatus === 'New').length,
+        allJobs.filter(j => j.currentStatus === 'Scheduled').length,
+        allJobs.filter(j => j.currentStatus === 'Processing').length,
+        allJobs.filter(isCompletedReal).length,
+        allJobs.filter(j => (j.subStatus || '').includes('เลื่อน')).length,
+        allJobs.filter(isCancelled).length,
+        allJobs.filter(isFailedM2A).length
+      ];
+      const stLabels = ['New', 'Scheduled', 'Processing', 'เสร็จสิ้นจริง', 'เลื่อนไม่มีนัด', 'ยกเลิก', 'Failed/เช้า→บ่าย'];
+      const stColors = ['#3b82f6', '#06b6d4', '#f59e0b', '#10b981', '#f97316', '#64748b', '#e11d48'];
+
+      if (overallChartInst) overallChartInst.destroy();
+      overallChartInst = new Chart(document.getElementById('overallStatusChart'), {
+        type: 'doughnut',
+        data: {
+          labels: stLabels,
+          datasets: [{ data: stData, backgroundColor: stColors, borderWidth: 0, hoverOffset: 6 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '56%',
+          plugins: {
+            legend: { position: 'bottom', labels: { color: txtColor, font: { family: 'Prompt', size: 10 }, boxWidth: 10, padding: 8 } },
+            datalabels: {
+              color: '#fff',
+              font: { family: 'Prompt', weight: 'bold', size: 10 },
+              formatter: v => (v > 0 && allJobs.length > 0) ? `${((v / total) * 100).toFixed(0)}%` : ''
+            },
+            tooltip: {
+              callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} งาน (${allJobs.length ? ((ctx.raw / total) * 100).toFixed(1) : 0}%)` }
+            }
+          }
+        }
+      });
+
+      // 2. Problem % Bar Chart
+      const probCounts = [
+        allJobs.filter(isPostponed).length,
+        allJobs.filter(isFailedM2A).length,
+        allJobs.filter(isCancelled).length,
+        allJobs.filter(isRepeat).length,
+        allJobs.filter(isUnassigned).length
+      ];
+      const probPcts = probCounts.map(c => allJobs.length ? Number(((c / total) * 100).toFixed(1)) : 0);
+
+      if (problemChartInst) problemChartInst.destroy();
+      problemChartInst = new Chart(document.getElementById('problemChart'), {
+        type: 'bar',
+        data: {
+          labels: ['เลื่อนไม่มีนัด', 'เช้า→บ่าย', 'ยกเลิก', 'งานซ้ำ', 'system'],
+          datasets: [{
+            data: probPcts,
+            backgroundColor: ['#f97316', '#e11d48', '#64748b', '#9333ea', '#334155'],
+            borderRadius: 8,
+            barThickness: 28
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 22 } },
+          scales: {
+            y: { beginAtZero: true, max: Math.min(100, Math.max(40, ...probPcts) + 15), ticks: { color: txtColor, callback: v => v + '%', font: { family: 'Prompt', size: 10 } }, grid: { color: gridColor } },
+            x: { ticks: { color: txtColor, font: { family: 'Prompt', size: 10 } }, grid: { display: false } }
+          },
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end', align: 'top', color: txtColor,
+              font: { family: 'Prompt', weight: 'bold', size: 10 },
+              formatter: (v, ctx) => v > 0 ? `${v}% (${probCounts[ctx.dataIndex]})` : ''
+            },
+            tooltip: {
+              callbacks: { label: ctx => ` ${ctx.raw}% (${probCounts[ctx.dataIndex]} งาน)` }
+            }
+          }
+        }
+      });
+
+      // 3. Field Engineer Horizontal Bar Chart
+      const engMap = {};
+      allJobs.forEach(j => {
+        const name = j.engineer || 'system';
+        engMap[name] = (engMap[name] || 0) + 1;
+      });
+      const engEntries = Object.entries(engMap).sort((a, b) => b[1] - a[1]).slice(0, 7);
+      const engLabels = engEntries.map(e => e[0].length > 18 ? e[0].slice(0, 18) + '…' : e[0]);
+      const engCounts = engEntries.map(e => e[1]);
+
+      if (engineerChartInst) engineerChartInst.destroy();
+      engineerChartInst = new Chart(document.getElementById('engineerChart'), {
+        type: 'bar',
+        data: {
+          labels: engLabels.length ? engLabels : ['ไม่มีข้อมูล'],
+          datasets: [{
+            data: engCounts.length ? engCounts : [0],
+            backgroundColor: '#65a30d',
+            borderRadius: 6,
+            barThickness: 20
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { right: 44 } },
+          scales: {
+            x: { beginAtZero: true, ticks: { stepSize: 1, color: txtColor, font: { family: 'Prompt', size: 10 } }, grid: { color: gridColor } },
+            y: { ticks: { color: txtColor, font: { family: 'Prompt', size: 10 } }, grid: { display: false } }
+          },
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end', align: 'right', color: txtColor,
+              font: { family: 'Prompt', weight: '600', size: 10 },
+              formatter: v => (v > 0 && allJobs.length > 0) ? `${v} (${((v / total) * 100).toFixed(0)}%)` : ''
+            }
+          }
+        }
+      });
+    }
+
+    // Status Badges Helper
+    function buildStatusBadgesHTML(j) {
+      const statusColors = {
+        New: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300',
+        Scheduled: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300',
+        Processing: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300',
+        Completed: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
+        Failed: 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300'
+      };
+      let html = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusColors[j.currentStatus] || 'bg-slate-100 text-slate-700'}">${j.currentStatus || 'Unknown'}</span>`;
+
+      if (j.morningToAfternoon) {
+        html += `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">🔴 เลื่อนเช้า→บ่าย</span>`;
+      }
+      if (j.subStatus) {
+        const subCls = j.subStatus === 'ยกเลิก'
+          ? 'bg-slate-600 text-white'
+          : 'bg-orange-500 text-white';
+        html += `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${subCls}">${j.subStatus}</span>`;
+      } else if (Number(j.shiftCount || 0) > 0 && !j.morningToAfternoon) {
+        html += `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-900/60 dark:text-orange-300">เลื่อน ${j.shiftCount}x</span>`;
+      }
+      if (Number(j.repeatCount || 0) > 0) {
+        html += `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-600 text-white">🔁 ซ้ำ ${j.repeatCount}x</span>`;
+      }
+      return html;
+    }
+
+    // Render Table
+    function renderTable() {
+      const emptyCloud = document.getElementById('emptyCloudState');
+      const emptyFilter = document.getElementById('emptyFilterState');
+      const tbody = document.getElementById('tableBody');
+
+      document.getElementById('totalCount').textContent = allJobs.length;
+
+      if (allJobs.length === 0) {
+        tbody.innerHTML = '';
+        document.getElementById('visibleCount').textContent = '0';
+        emptyCloud.classList.remove('hidden');
+        emptyFilter.classList.add('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      emptyCloud.classList.add('hidden');
+
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const eng = document.getElementById('engineerFilter').value;
+
+      const filtered = allJobs.filter(j => {
+        if (q) {
+          const hay = `${j.accessNo} ${j.customer} ${j.contact} ${j.address} ${j.engineer} ${j.pkg} ${j.subStatus} ${j.extraInfo}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (eng && (j.engineer || 'system') !== eng) return false;
+
+        if (activeKpi === 'New' && j.currentStatus !== 'New') return false;
+        if (activeKpi === 'Scheduled' && j.currentStatus !== 'Scheduled') return false;
+        if (activeKpi === 'Processing' && j.currentStatus !== 'Processing') return false;
+        if (activeKpi === 'CompletedReal' && !isCompletedReal(j)) return false;
+        if (activeKpi === 'Postponed' && !isPostponed(j)) return false;
+        if (activeKpi === 'Cancelled' && !isCancelled(j)) return false;
+        if (activeKpi === 'FailedM2A' && !isFailedM2A(j)) return false;
+        if (activeKpi === 'Repeat' && !isRepeat(j)) return false;
+
+        return true;
+      });
+
+      document.getElementById('visibleCount').textContent = filtered.length;
+
+      const chip = document.getElementById('activeFilterChip');
+      if (activeKpi) {
+        chip.classList.remove('hidden');
+        const labelMap = {
+          New: 'New (งานในอนาคต)', Scheduled: 'Scheduled (งานวันนี้)', Processing: 'Processing (ทีมทำอยู่)',
+          CompletedReal: 'Completed (เสร็จสิ้นจริง)', Postponed: 'เลื่อนไม่มีนัดหมาย',
+          Cancelled: 'ยกเลิก', FailedM2A: 'Failed / เลื่อนเช้า→บ่าย', Repeat: 'งานเกิดซ้ำ'
+        };
+        document.getElementById('activeFilterText').textContent = `กรอง: ${labelMap[activeKpi] || activeKpi}`;
+      } else {
+        chip.classList.add('hidden');
+      }
+
+      if (!filtered.length) {
+        tbody.innerHTML = '';
+        emptyFilter.classList.remove('hidden');
+        return;
+      }
+
+      emptyFilter.classList.add('hidden');
+      tbody.innerHTML = filtered.map(j => {
+        const isShifted = j.firstPlan && j.lastPlan && j.firstPlan !== j.lastPlan;
+        const rowBg = isFailedM2A(j)
+          ? 'bg-rose-50/70 dark:bg-rose-950/25 hover:bg-rose-100/60 dark:hover:bg-rose-950/40'
+          : isPostponed(j)
+          ? 'bg-orange-50/60 dark:bg-orange-950/20 hover:bg-orange-100/50 dark:hover:bg-orange-950/35'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-700/40';
+
+        const planHTML = isShifted
+          ? `<div class="text-[11px] line-through text-slate-400">${j.firstPlan}</div>
+             <div class="font-bold text-rose-600 dark:text-rose-400">→ ${j.lastPlan}</div>`
+          : `<div class="font-medium text-slate-700 dark:text-slate-200">${j.lastPlan || j.firstPlan || '-'}</div>`;
+
+        const engHTML = isUnassigned(j)
+          ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">system</span>`
+          : `<span class="font-medium text-slate-800 dark:text-slate-100">${j.engineer}</span>`;
+
+        return `
+          <tr class="transition ${rowBg}">
+            <td class="py-3 px-3.5 whitespace-nowrap font-bold text-ais-700 dark:text-ais-400">
+              ${j.accessNo}
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <div class="font-semibold text-slate-900 dark:text-white">${j.customer || '-'}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">${j.contact || '-'}</div>
+            </td>
+            <td class="py-3 px-3.5 max-w-[260px]">
+              <div class="text-xs text-slate-700 dark:text-slate-200 truncate" title="${j.address || ''}">${j.address || '-'}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate" title="${j.pkg || ''}">${j.pkg || '-'}</div>
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap">${engHTML}</td>
+            <td class="py-3 px-3.5 whitespace-nowrap">${planHTML}</td>
+            <td class="py-3 px-3.5">
+              <div class="flex flex-wrap items-center gap-1">${buildStatusBadgesHTML(j)}</div>
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                <button onclick="updateCloudSubStatus('${j.accessNo}', 'เลื่อนไม่มีนัดหมาย', this)" class="px-2 py-1 rounded-lg bg-orange-100 hover:bg-orange-500 hover:text-white dark:bg-orange-900/50 dark:hover:bg-orange-600 text-orange-700 dark:text-orange-200 text-[11px] font-semibold transition cursor-pointer" title="แท็กเป็นเลื่อนไม่มีนัดหมายลง Google Sheets">
+                  🏷️ เลื่อนไม่มีนัด
+                </button>
+                <button onclick="updateCloudSubStatus('${j.accessNo}', 'ยกเลิก', this)" class="px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-600 hover:text-white dark:bg-slate-700 dark:hover:bg-slate-500 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition cursor-pointer" title="แท็กเป็นยกเลิกลง Google Sheets">
+                  ⚫ ยกเลิก
+                </button>
+                ${j.subStatus ? `
+                  <button onclick="updateCloudSubStatus('${j.accessNo}', '', this)" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 text-[11px] font-semibold transition cursor-pointer" title="ล้างป้ายสถานะย่อย">
+                    ล้างป้าย
+                  </button>
+                ` : ''}
+                <button onclick="openHistoryModal('${j.accessNo}')" class="px-2 py-1 rounded-lg bg-ais-50 hover:bg-ais-600 hover:text-white dark:bg-ais-700/30 dark:hover:bg-ais-600 text-ais-700 dark:text-ais-100 text-[11px] font-semibold transition cursor-pointer">
+                  📜 ดูประวัติ
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // History Modal
+    function openHistoryModal(accessNo) {
+      const j = allJobs.find(x => String(x.accessNo) === String(accessNo));
+      if (!j) return;
+
+      document.getElementById('modalAccessNo').textContent = j.accessNo;
+      document.getElementById('modalBadges').innerHTML = buildStatusBadgesHTML(j);
+      document.getElementById('modalCustomerLine').textContent = `${j.customer || '-'} (${j.contact || '-'}) • อัปเดตล่าสุด: ${j.lastSeen || '-'}`;
+
+      document.getElementById('modalInfoGrid').innerHTML = `
+        <div><span class="text-[11px] text-slate-500 dark:text-slate-400 block">ช่าง (Field Engineer)</span><strong>${j.engineer || 'system'}</strong></div>
+        <div><span class="text-[11px] text-slate-500 dark:text-slate-400 block">เวลานัด (เดิม → ล่าสุด)</span><strong>${j.firstPlan || '-'} → ${j.lastPlan || '-'}</strong></div>
+        <div class="sm:col-span-2"><span class="text-[11px] text-slate-500 dark:text-slate-400 block">แพ็กเกจ</span><span>${j.pkg || '-'}</span></div>
+        <div class="sm:col-span-2"><span class="text-[11px] text-slate-500 dark:text-slate-400 block">ที่อยู่</span><span>${j.address || '-'}</span></div>
+        ${j.extraInfo ? `<div class="sm:col-span-2"><span class="text-[11px] text-slate-500 dark:text-slate-400 block">ข้อมูลเพิ่มเติม</span><span class="text-orange-600 dark:text-orange-400 font-medium">${j.extraInfo}</span></div>` : ''}
+      `;
+
+      const logs = Array.isArray(j.logs) ? j.logs : [];
+      document.getElementById('modalTimeline').innerHTML = logs.length
+        ? logs.map((l, idx) => `
+            <div class="relative">
+              <span class="absolute -left-[31px] top-1.5 w-3 h-3 rounded-full ${idx === 0 ? 'bg-ais-600 ring-4 ring-ais-100 dark:ring-ais-700/40' : 'bg-slate-400 dark:bg-slate-500'}"></span>
+              <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 text-xs space-y-1">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">${l.time || '-'}</div>
+                <div class="text-slate-800 dark:text-slate-100 font-semibold">${l.note || '-'}</div>
+              </div>
+            </div>
+          `).join('')
+        : `<p class="text-xs text-slate-500 dark:text-slate-400">ยังไม่มีประวัติการเปลี่ยนแปลงใน OM_Logs</p>`;
+
+      const modal = document.getElementById('historyModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeHistoryModal() {
+      const modal = document.getElementById('historyModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Filters & Render Orchestrator
+    function toggleKpiFilter(key) {
+      activeKpi = activeKpi === key ? '' : key;
+      renderKPIs();
+      renderTable();
+    }
+
+    function resetFilters() {
+      activeKpi = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('engineerFilter').value = '';
+      renderKPIs();
+      renderTable();
+    }
+
+    function renderAll() {
+      renderKPIs();
+      renderCharts();
+      renderTable();
+    }
+
+    // Bootstrap & Events
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+
+      // Theme toggle
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+        renderCharts();
+      });
+
+      // Refresh & Test Data buttons
+      document.getElementById('refreshBtn').addEventListener('click', () => fetchCloudJobs(false));
+      document.getElementById('sendTestBtn').addEventListener('click', sendTestData);
+      document.getElementById('resetFilterBtn').addEventListener('click', resetFilters);
+
+      // Auto-Refresh Toggle
+      document.getElementById('autoRefreshSelect').addEventListener('change', (e) => {
+        if (autoRefreshTimer) {
+          clearInterval(autoRefreshTimer);
+          autoRefreshTimer = null;
+        }
+        const secs = Number(e.target.value);
+        if (secs > 0) {
+          autoRefreshTimer = setInterval(() => fetchCloudJobs(true), secs * 1000);
+          showToast(`เปิด Auto-Refresh ทุก ${secs} วินาทีแล้ว`, 'info', 2500);
+        } else {
+          showToast('ปิด Auto-Refresh แล้ว', 'info', 2000);
+        }
+      });
+
+      // Search & Engineer Filter
+      document.getElementById('searchInput').addEventListener('input', renderTable);
+      document.getElementById('engineerFilter').addEventListener('change', renderTable);
+
+      // Modal backdrop close
+      document.getElementById('historyModal').addEventListener('click', (e) => {
+        if (e.target.id === 'historyModal') closeHistoryModal();
+      });
+
+      // Initial Live Cloud Fetch
+      fetchCloudJobs(true);
+    });
+  </script>
+</body>
+</html>
